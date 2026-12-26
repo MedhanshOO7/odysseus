@@ -3098,31 +3098,16 @@ def setup_model_routes(model_discovery):
     @router.get("/default-chat")
     def get_default_chat(request: Request):
         from src.auth_helpers import is_delegated_credential, require_chat_api_token_scope
-        if is_delegated_credential(request):
-            require_chat_api_token_scope(request)
-        # SECURITY: resolve the default endpoint + model from the CALLER's
-        # per-user prefs ONLY. We deliberately do NOT fall back to the
-        # global `default_model` / `default_endpoint_id` in settings.json
-        # for authenticated users — that's what was leaking the previous
-        # admin's pick into every new account's composer. If the user has
-        # no per-user default yet, we resolve via the owner-scoped endpoint
-        # lookup below (last-resort: first enabled endpoint THIS user owns).
-        # Unauthenticated single-user mode keeps the old behavior.
-        from src.auth_helpers import get_current_user as _gcu
-        try:
-            _user = _gcu(request) or ""
-        except Exception:
-            _user = ""
-        # Admins resolve via the global defaults (they own them, and the
-        # scoped resolution was making the picker disappear for them).
-        # Regular users get per-user prefs with NO global fallback for the
-        # model/endpoint values — that's what was leaking the previous
-        # admin's pick into every new account's composer.
+        # The scope check returns the owner for a paired client and the
+        # signed-in user for a browser. Only an interactive admin uses the
+        # global defaults directly. Single-user mode has no named owner.
+        _user = require_chat_api_token_scope(request) or ""
+        delegated = is_delegated_credential(request)
         settings = _load_settings()
         _is_admin = False
         try:
             auth_mgr = getattr(request.app.state, "auth_manager", None)
-            if _user and auth_mgr is not None and getattr(auth_mgr, "is_admin", None):
+            if _user and not delegated and auth_mgr is not None and getattr(auth_mgr, "is_admin", None):
                 _is_admin = bool(auth_mgr.is_admin(_user))
         except Exception:
             _is_admin = False

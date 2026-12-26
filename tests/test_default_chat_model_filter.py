@@ -22,9 +22,12 @@ def defaults_api(monkeypatch, tmp_path):
         app = FastAPI()
         app.state.auth_manager = SimpleNamespace(is_admin=lambda owner: False)
 
+        app.state.identity = {"current_user": "alice"}
+
         @app.middleware("http")
         async def owner(request, call_next):
-            request.state.current_user = "alice"
+            for key, value in app.state.identity.items():
+                setattr(request.state, key, value)
             return await call_next(request)
 
         app.include_router(model_routes.setup_model_routes(model_discovery=None))
@@ -84,3 +87,29 @@ def test_model_filter_preserves_owner_scope(defaults_api):
     result = client.get("/api/default-chat").json()
     assert result["endpoint_id"] == "ep"
     assert result["model"] == "alices-chat"
+
+
+@pytest.mark.parametrize("admin", [False, True], ids=["member", "admin"])
+def test_paired_client_uses_owners_saved_chat_default(defaults_api, monkeypatch, admin):
+    client, factory, defaults = defaults_api
+    _endpoint(factory, cached=["first"])
+    _endpoint(factory, endpoint_id="books", cached=["one", "two"])
+    defaults.update(default_endpoint_id="books", default_model="two")
+    monkeypatch.setattr(prefs_routes, "_load_for_user", lambda owner: defaults if owner == "alice" else {})
+    client.app.state.auth_manager.is_admin = lambda owner: admin and owner == "alice"
+    client.app.state.identity = dict(
+        current_user="api", api_token=True, api_token_owner="alice", api_token_scopes=["chat"],
+    )
+
+    response = client.get("/api/default-chat")
+    assert response.status_code == 200
+    assert response.json()["endpoint_id"] == "books"
+    assert response.json()["model"] == "two"
+
+
+def test_default_chat_still_requires_chat_scope(defaults_api):
+    client, _, _ = defaults_api
+    client.app.state.identity = dict(
+        current_user="api", api_token=True, api_token_owner="alice", api_token_scopes=["todos:read"],
+    )
+    assert client.get("/api/default-chat").status_code == 403
