@@ -9,6 +9,7 @@ from src.agent_runtime.authority import seal_task_authority
 from src.agent_runtime.invocation import current_invocation
 from src.agent_runtime.route_request import is_direct_conversation_message
 from src.endpoint_resolver import build_chat_url
+from src.llm_core import _sanitize_llm_messages
 from src.task_scheduler import TaskScheduler
 
 
@@ -119,3 +120,9 @@ async def test_checkin_sources_remain_data_only_through_failover(monkeypatch, ca
         for text, present in ((invite.summary, calendar), (invite.location, calendar), (headline, rss)):
             assert (text in data["content"]) is present
             assert all(text not in m["content"] for m in messages if m is not data)
+
+        # Provider formatting usually combines adjacent user turns.
+        formatted = _sanitize_llm_messages(messages)
+        assert [m["role"] for m in formatted[-3:]] == ["user", "assistant", "user"]
+        assert formatted[-3]["content"] == data["content"]
+        assert formatted[-1]["content"] == request["content"]

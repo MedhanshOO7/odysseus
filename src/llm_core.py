@@ -2595,6 +2595,10 @@ def _is_untrusted_context_content(content) -> bool:
     if isinstance(content, str):
         return (
             content.startswith("UNTRUSTED SOURCE DATA\n")
+            or (
+                content.startswith("<untrusted_checkin_data>\n")
+                and content.endswith("\n</untrusted_checkin_data>")
+            )
             or "<<<UNTRUSTED_SOURCE_DATA>>>" in content
         )
     if isinstance(content, list):
