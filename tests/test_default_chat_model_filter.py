@@ -38,7 +38,7 @@ def defaults_api(monkeypatch, tmp_path):
 def _endpoint(factory, *, cached=(), pinned=(), hidden=(), owner="alice", endpoint_id="ep"):
     with factory() as db:
         db.add(ModelEndpoint(
-            id=endpoint_id, name="Fixture", base_url="http://model.invalid/v1", owner=owner,
+            id=endpoint_id, name="Fixture", base_url="http://127.0.0.1:11434/v1", owner=owner,
             is_enabled=True, cached_models=json.dumps(cached),
             pinned_models=json.dumps(pinned), hidden_models=json.dumps(hidden),
         ))
@@ -69,7 +69,7 @@ def test_no_chat_candidate_leaves_model_empty(defaults_api):
               pinned=["jina-reranker-v2-base"], hidden=["hidden-chat"])
     defaults.update(default_endpoint_id="ep", default_model="text-embedding-3-small")
     result = client.get("/api/default-chat").json()
-    assert result == {"endpoint_id": "ep", "endpoint_url": "http://model.invalid/v1/chat/completions", "model": ""}
+    assert result == {"endpoint_id": "ep", "endpoint_url": "http://127.0.0.1:11434/v1/chat/completions", "model": ""}
 
 
 def test_valid_explicit_model_survives_stale_catalog(defaults_api):
